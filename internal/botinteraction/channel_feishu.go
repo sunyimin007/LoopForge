@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -42,11 +43,28 @@ type feishuChannel struct {
 
 func newFeishuChannel() *feishuChannel {
 	return &feishuChannel{
-		base:       lark.FeishuBaseUrl,
+		base:       feishuOpenBaseURL(os.Getenv("AGENTFLOW_FEISHU_OPEN_BASE_URL")),
 		http:       &http.Client{Timeout: sendTimeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 		ackTimeout: 2500 * time.Millisecond,
 		readyWait:  15 * time.Second,
 	}
+}
+
+// feishuOpenBaseURL picks the open platform origin. Empty or "feishu" keeps
+// Feishu (open.feishu.cn); "lark" selects Lark international
+// (open.larksuite.com); any other http(s) value is used as given.
+func feishuOpenBaseURL(v string) string {
+	v = strings.TrimRight(strings.TrimSpace(v), "/")
+	switch strings.ToLower(v) {
+	case "", "feishu":
+		return lark.FeishuBaseUrl
+	case "lark", "larksuite":
+		return lark.LarkBaseUrl
+	}
+	if strings.HasPrefix(v, "https://") || strings.HasPrefix(v, "http://") {
+		return v
+	}
+	return lark.FeishuBaseUrl
 }
 
 func (f *feishuChannel) Kind() string { return ChannelFeishu }
