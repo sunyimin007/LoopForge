@@ -105,7 +105,7 @@ func (h *assistantHandlers) generateBotReply(ctx context.Context, bot domain.Not
 	// Writes this turn makes run as user; the audit trail also names the IM
 	// sender that asked for them.
 	ctx = withBotChatActor(ctx, bot.ChannelKind(), item.SenderID, h.botSenderName(bot, item.SenderID, item.SenderName))
-	model, err := resolveFeatureModel(user, bot.Model)
+	model, loginRunner, err := h.botReplyModel(user, bot)
 	if err != nil {
 		if errors.Is(err, errFeatureModel) {
 			return err.Error(), nil
@@ -144,6 +144,20 @@ func (h *assistantHandlers) generateBotReply(ctx context.Context, bot domain.Not
 	}
 	defer session.Close()
 	defer files.Cleanup()
+	// Without a personal key the reply runs on the sender's own machine with
+	// its CLI login, the same execution path as a personal web conversation.
+	cliRoot, mcpConfig, cliSettings := "", files.MCPConfig, files.Settings
+	if loginRunner.ID != "" {
+		session.ChatOwnerID = user.ID
+		session.ChatSessionID = "bot-" + conv.ID
+		session.ExecutionRunnerID = loginRunner.ID
+		session.runnerLogin = true
+		session.RuntimeMode = domain.AssistantModePlatform
+		cliRoot = assistantConversationRoot(user.ID, session.ChatSessionID)
+		if mcpConfig, cliSettings, err = stageConversationToolFiles(cliRoot, files); err != nil {
+			return "", err
+		}
+	}
 	messages := botReplyMessages(history, item)
 	req := assistantRequest{ProjectID: bot.ProjectID, Model: model, SessionID: conv.SessionID, ApprovalMode: approval, Messages: messages, language: lang}
 	policy := "直接完成明确的操作，目标不明确时询问。完成后用自然语言回复结果。"
@@ -174,7 +188,12 @@ func (h *assistantHandlers) generateBotReply(ctx context.Context, bot domain.Not
 			if err := tracker.start(); err != nil {
 				return "", err
 			}
-			raw, nativeID, err := runAssistantCLI(callCtx, assistantCLIRequest{Prompt: prompt, Model: model, SessionID: cliSessionID, Resume: resume, UserID: u.ID, Native: true, MCPConfig: files.MCPConfig, Settings: files.Settings, SystemPrompt: lang.Text(assistantSystemPromptForMode(approval), assistantEnglishSystemPrompt(approval))}, u, func(ev assistantStreamEvent) {
+			cliReq := assistantCLIRequest{Prompt: prompt, Model: model, SessionID: cliSessionID, Resume: resume, UserID: u.ID, Native: true, MCPConfig: mcpConfig, Settings: cliSettings, SessionRoot: cliRoot, SystemPrompt: lang.Text(assistantSystemPromptForMode(approval), assistantEnglishSystemPrompt(approval))}
+			if loginRunner.ID != "" {
+				cliReq.RemoteBinary, cliReq.RunnerLogin = true, true
+				cliReq.Execute = h.conversationExecutor(session, cliRoot)
+			}
+			raw, nativeID, err := runAssistantCLI(callCtx, cliReq, u, func(ev assistantStreamEvent) {
 				switch ev.Kind {
 				case "tool":
 					if strings.Contains(ev.Tool, "submit_assistant_reply") {
