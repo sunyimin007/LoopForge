@@ -619,6 +619,7 @@ func newWithNotifications(s *repo.Store, e *engine.Engine, syncSvc *tracker.Serv
 	g.POST("/api/knowledge/submissions/:id/reject", api.know.legacyReject)
 
 	// --- runs ---
+	g.GET("/api/deliverables", api.runs.deliverables)
 	g.GET("/api/runs", api.runs.runs)
 	g.POST("/api/runs", api.runs.runs)
 	g.POST("/api/runs/preflight", api.runs.runs)

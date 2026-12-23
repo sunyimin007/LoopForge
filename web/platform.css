@@ -3023,3 +3023,15 @@ textarea.pw-input{height:auto;min-height:64px;padding:9px 12px;line-height:1.55;
   .pw-footer{padding:12px 16px}
   .pw-row2,.pw-actions,.pw-status-list{grid-template-columns:1fr}
 }
+
+/* 交付物库 */
+#deliverablesView .heading-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.deliverable-list{display:flex;flex-direction:column;gap:14px}
+.deliverable-group{padding:14px 16px}
+.deliverable-group-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:8px}
+.deliverable-files{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.deliverable-file{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--border,rgba(127,127,127,.18))}
+.deliverable-file:first-child{border-top:0}
+.deliverable-file-main{display:flex;flex-direction:column;gap:2px;min-width:0}
+.deliverable-file-main b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.deliverable-file-actions{display:flex;gap:6px;flex-shrink:0}

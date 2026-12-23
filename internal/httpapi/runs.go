@@ -119,6 +119,39 @@ func (h *runsHandlers) workflowMetrics(c *gin.Context) {
 	c.JSON(200, metrics)
 }
 
+// visibleRunSummaries drops runs the caller may not see: personal workspace
+// runs of other users, and runs of projects outside the caller's visible set.
+func (h *runsHandlers) visibleRunSummaries(r *http.Request, runs []domain.Run) []domain.Run {
+	user, authenticated := h.requestUser(r, true)
+	allowedProjects, restricted := h.visibleProjectIDSet(r)
+	var issueProjects map[string]string
+	if restricted {
+		issueProjects = map[string]string{}
+		for _, issue := range h.repo.Issues() {
+			issueProjects[issue.ID] = issue.ProjectID
+		}
+	}
+	visible := runs[:0]
+	for _, run := range runs {
+		if run.IsPersonalWorkspace() {
+			if !authenticated || user.ID <= 0 || user.ID != run.ExecutionContext.ResponsibleUserID {
+				continue
+			}
+		} else if restricted {
+			projectID := domain.RunProjectID(run, issueProjects[run.ExecutionContext.IssueID])
+			if projectID == "" {
+				if !authenticated || user.ID <= 0 || run.ExecutionContext.ResponsibleUserID != user.ID {
+					continue
+				}
+			} else if !allowedProjects[projectID] {
+				continue
+			}
+		}
+		visible = append(visible, run)
+	}
+	return visible
+}
+
 func (h *runsHandlers) runs(c *gin.Context) {
 	r := c.Request
 	if r.Method == http.MethodGet {
@@ -136,33 +169,7 @@ func (h *runsHandlers) runs(c *gin.Context) {
 			respond(c, err)
 			return
 		}
-		user, authenticated := h.requestUser(r, true)
-		allowedProjects, restricted := h.visibleProjectIDSet(r)
-		var issueProjects map[string]string
-		if restricted {
-			issueProjects = map[string]string{}
-			for _, issue := range h.repo.Issues() {
-				issueProjects[issue.ID] = issue.ProjectID
-			}
-		}
-		visible := runs[:0]
-		for _, run := range runs {
-			if run.IsPersonalWorkspace() {
-				if !authenticated || user.ID <= 0 || user.ID != run.ExecutionContext.ResponsibleUserID {
-					continue
-				}
-			} else if restricted {
-				projectID := domain.RunProjectID(run, issueProjects[run.ExecutionContext.IssueID])
-				if projectID == "" {
-					if !authenticated || user.ID <= 0 || run.ExecutionContext.ResponsibleUserID != user.ID {
-						continue
-					}
-				} else if !allowedProjects[projectID] {
-					continue
-				}
-			}
-			visible = append(visible, run)
-		}
+		visible := h.visibleRunSummaries(r, runs)
 		c.JSON(200, runSummaries(visible, locale.Request(c.Request)))
 		return
 	}

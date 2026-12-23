@@ -2769,7 +2769,7 @@ func TestCodexStyleLeftMiniRailLayout(t *testing.T) {
 		t.Fatal(err)
 	}
 	appJs := string(appJsBytes)
-	if !strings.Contains(appJs, "const noSidebarViews = ['issues', 'approvals', 'observability'];") {
+	if !strings.Contains(appJs, "const noSidebarViews = ['issues', 'approvals', 'observability', 'deliverables'];") {
 		t.Fatal("app.js must hide the sidebar on the rail-only pages: 需求列表, 待我确认, 统计")
 	}
 	managed := appJs[strings.Index(appJs, "const settingsManagementViews="):]
