@@ -352,7 +352,7 @@ function issueKanbanCard(i){
     <div class="kanban-card-top"><b>${escapeHTML(key)}</b>${issueSelectionCheckbox(i)}</div>
     <h4 title="${escapeHTML(i.title)}" data-i18n-data>${issueTitleMarkup(i.title)}</h4>
     <div class="kanban-card-meta">
-      ${issuePriorityMarkup(i.priority)}
+      ${issuePriorityMarkup(i.priority)}${issueDueChip(i)}
       <span class="kanban-stage ${stage.key}" title="${escapeHTML(stage.hint||'')}">${issueStageBadge(stage)}</span>
     </div>
     ${convo?`<div class="kanban-card-progress${convo.done?' done':convo.ended?' ended':''}" title="${escapeHTML(convo.title)}"><span>${escapeHTML(convo.text)}</span><div class="issue-progress-track"><i style="width:${convo.width}%"></i></div></div>`:`<div class="kanban-card-progress${progress.pct>=100&&!isFailed?' done':''}"><span>${progress.done}/${progress.total||'—'} · ${progress.pct}%</span><div class="issue-progress-track"><i style="width:${progress.pct}%"></i></div></div>`}
@@ -546,7 +546,32 @@ function issueRelationChips(i){
     const unmet=issueUnmetPrerequisites(i).filter(p=>p.relation==='dependency').length;
     chips.push(`<span class="issue-title-tag issue-relation-tag tone-${unmet?'warn':'neutral'}" title="${escapeHTML(unmet?issuePrerequisiteBlockReason(i):lfT('前置需求均已完成','All prerequisites finished'))}">${escapeHTML(lfT(`前置 ${deps.length-unmet}/${deps.length}`,`Prerequisites ${deps.length-unmet}/${deps.length}`))}</span>`);
   }
+  const due=issueDueChip(i);
+  if(due)chips.push(due);
   return chips.length?`<span class="issue-relation-tags">${chips.join('')}</span>`:'';
+}
+// issueDueState compares a YYYY-MM-DD due date with today in local time.
+function issueDueState(i,now=new Date()){
+  const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(i?.dueDate||''));
+  if(!m)return null;
+  const due=new Date(Number(m[1]),Number(m[2])-1,Number(m[3]));
+  const today=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+  const days=Math.round((due-today)/86400000);
+  const finished=issueStatusCompleted(i)||i.status==='cancelled';
+  return {date:i.dueDate,days,finished,overdue:!finished&&days<0,soon:!finished&&days>=0&&days<=2};
+}
+function issueDueLabel(d){
+  if(d.finished)return lfT(`截止 ${d.date}`,`Due ${d.date}`);
+  if(d.overdue)return lfT(`逾期 ${-d.days} 天`,`${-d.days}d overdue`);
+  if(d.days===0)return lfT('今天截止','Due today');
+  if(d.days===1)return lfT('明天截止','Due tomorrow');
+  return lfT(`截止 ${d.date.slice(5)}`,`Due ${d.date.slice(5)}`);
+}
+function issueDueChip(i){
+  const d=issueDueState(i);
+  if(!d)return '';
+  const tone=d.overdue?'warn':d.soon?'accent':'neutral';
+  return `<span class="issue-title-tag issue-relation-tag issue-due-tag tone-${tone}" title="${escapeHTML(lfT('截止日期：','Due date: ')+d.date)}">${escapeHTML(issueDueLabel(d))}</span>`;
 }
 function issueListProgress(i,run,w){
   const raw=run?runProgress(run):{done:0,total:w?.nodes?.length||0,pct:0};
@@ -780,7 +805,7 @@ function openIssue(issue=null){
   f.elements.projectId.innerHTML=projects.map(p=>`<option value="${escapeHTML(p.id)}" data-i18n-skip>${escapeHTML(projectDisplayName(p))}</option>`).join('');
   const defaultWorkflow=issueWithoutSOP(v)?lfT('不使用 LOOP','No LOOP'):lfT('使用来源默认流程',"Use source's default LOOP");
   f.elements.workflowId.innerHTML=`<option value="">${escapeHTML(defaultWorkflow)}</option>`+runnableWorkflowOptions().map(w=>`<option value="${escapeHTML(w.id)}" data-i18n-skip>${escapeHTML(workflowDisplayName(w))}</option>`).join('');
-  ['id','projectId','title','description','priority','status','workflowId','baseBranch','tapdId'].forEach(k=>f.elements[k].value=v[k]||'');
+  ['id','projectId','title','description','priority','status','workflowId','baseBranch','tapdId','dueDate'].forEach(k=>{if(f.elements[k])f.elements[k].value=v[k]||''});
   f.elements.baseBranch.value=storedIssueWorkBranch(v);
   f.elements.automationIgnored.checked=v.automationState==='ignored';
   fillIssueRepositories(v.projectId,(v.repositoryIds&&v.repositoryIds.length)?v.repositoryIds:(v.repositoryId?[v.repositoryId]:null));
@@ -1036,7 +1061,7 @@ function issueFromForm(){
   const sopMode=selectedWorkflow&&issueWithoutSOP(old)?'sop':old.sopMode;
   const repositoryIds=selectedIssueRepositoryIds(),status=f.elements.status.value;
   const closeSource=status==='closed'?(old.status==='closed'?old.closeSource||'manual':'manual'):'';
-  return {...old,id,projectId:f.elements.projectId.value,title:f.elements.title.value.trim(),description:f.elements.description.value,priority:f.elements.priority.value,status,closeSource,automationState:f.elements.automationIgnored.checked?'ignored':'eligible',source,workflowId,sopMode,repositoryId:repositoryIds[0]||'',repositoryIds,baseBranch:f.elements.baseBranch.value.trim(),repositoryBranches:selectedIssueRepositoryBranches(f.elements.baseBranch,$('#issueRepositoryBranches')),executionRunnerId:f.elements.executionRunnerId?.value||'',assigneeUserId,tapdId:source==='local'?f.elements.tapdId.value.trim():'',externalRef:trackerRefOf(old)||old.externalRef||undefined,parentId:f.elements.parentId?f.elements.parentId.value:old.parentId||'',dependsOn:$('#issueDependsOnChecks')?selectedIssueDependencies():old.dependsOn||[],autoDispatch:f.elements.autoDispatch?f.elements.autoDispatch.checked:!!old.autoDispatch};
+  return {...old,id,projectId:f.elements.projectId.value,title:f.elements.title.value.trim(),description:f.elements.description.value,priority:f.elements.priority.value,status,closeSource,automationState:f.elements.automationIgnored.checked?'ignored':'eligible',source,workflowId,sopMode,repositoryId:repositoryIds[0]||'',repositoryIds,baseBranch:f.elements.baseBranch.value.trim(),repositoryBranches:selectedIssueRepositoryBranches(f.elements.baseBranch,$('#issueRepositoryBranches')),executionRunnerId:f.elements.executionRunnerId?.value||'',assigneeUserId,tapdId:source==='local'?f.elements.tapdId.value.trim():'',externalRef:trackerRefOf(old)||old.externalRef||undefined,parentId:f.elements.parentId?f.elements.parentId.value:old.parentId||'',dependsOn:$('#issueDependsOnChecks')?selectedIssueDependencies():old.dependsOn||[],autoDispatch:f.elements.autoDispatch?f.elements.autoDispatch.checked:!!old.autoDispatch,dueDate:f.elements.dueDate?f.elements.dueDate.value:(old.dueDate||'')};
 }
 
 // ParseGongfengRepoURL 与后端 domain.ParseGongfengRepoURL 保持一致：把粘贴的

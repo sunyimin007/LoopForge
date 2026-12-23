@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -9,14 +10,17 @@ import (
 )
 
 type Issue struct {
-	ID             string `json:"id"`
-	ProjectID      string `json:"projectId"`
-	Number         int    `json:"number"`
-	Title          string `json:"title"`
-	Description    string `json:"description"`
-	Status         string `json:"status"`                // backlog, todo, in_progress, in_review, done, closed, blocked, cancelled
-	CloseSource    string `json:"closeSource,omitempty"` // manual, external; empty on older manually closed issues
-	Priority       string `json:"priority"`
+	ID          string `json:"id"`
+	ProjectID   string `json:"projectId"`
+	Number      int    `json:"number"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
+	Status      string `json:"status"`                // backlog, todo, in_progress, in_review, done, closed, blocked, cancelled
+	CloseSource string `json:"closeSource,omitempty"` // manual, external; empty on older manually closed issues
+	Priority    string `json:"priority"`
+	// DueDate is an optional calendar date (YYYY-MM-DD) for planning; it does
+	// not gate LOOPs.
+	DueDate        string `json:"dueDate,omitempty"`
 	AssigneeType   string `json:"assigneeType,omitempty"` // member, agent
 	AssigneeID     string `json:"assigneeId,omitempty"`
 	AssigneeUserID int64  `json:"assigneeUserId,omitempty"`
@@ -434,4 +438,16 @@ type NodeDecisionExpectation struct {
 	Status      string `json:"status"`
 	Attempt     int    `json:"attempt"`
 	ReworkCount int    `json:"reworkCount"`
+}
+
+// NormalizeIssueDueDate validates an optional YYYY-MM-DD due date.
+func NormalizeIssueDueDate(v string) (string, error) {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return "", nil
+	}
+	if _, err := time.Parse("2006-01-02", v); err != nil {
+		return "", fmt.Errorf("截止日期格式应为 YYYY-MM-DD")
+	}
+	return v, nil
 }

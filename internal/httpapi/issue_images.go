@@ -36,6 +36,9 @@ type issueWriteRequest struct {
 	ParentID     *string   `json:"parentId"`
 	DependsOn    *[]string `json:"dependsOn"`
 	AutoDispatch *bool     `json:"autoDispatch"`
+	// DueDate is omitted by older clients, which keeps the stored date; an
+	// empty string clears it.
+	DueDate *string `json:"dueDate"`
 }
 
 func decodeIssueWrite(c *gin.Context, req *issueWriteRequest) ([]*multipart.FileHeader, []*multipart.FileHeader, bool) {
